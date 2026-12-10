@@ -23,12 +23,12 @@ def postprocess_prediction(cfg: DictConfig, prediction: list[dict]) -> list[dict
         list[dict]: each field containing "boxes", "scores" and "labels" fields. 
 
     """
-    if cfg.evaluation.filtering.confidence_filter.apply:
-        prediction = confidence_filter_prediction(prediction,confidence_threshold=cfg.evaluation.filtering.confidence_filter.confidence_threshold)
-    if cfg.evaluation.filtering.area_filter.apply:
-        prediction = area_filter_prediction(prediction,min_area=cfg.evaluation.filtering.area_filter.min_area,max_area=cfg.evaluation.filtering.area_filter.max_area)                                        
-    if cfg.evaluation.filtering.nms.apply:
-        prediction = nms_filter_prediction(prediction,iou_threshold=cfg.evaluation.filtering.nms.iou_threshold)
+    if cfg.prediction.filtering.confidence_filter.apply:
+        prediction = confidence_filter_prediction(prediction,confidence_threshold=cfg.prediction.filtering.confidence_filter.confidence_threshold)
+    if cfg.prediction.filtering.area_filter.apply:
+        prediction = area_filter_prediction(prediction,min_area=cfg.prediction.filtering.area_filter.min_area,max_area=cfg.prediction.filtering.area_filter.max_area)                                        
+    if cfg.prediction.filtering.nms.apply:
+        prediction = nms_filter_prediction(prediction,iou_threshold=cfg.prediction.filtering.nms.iou_threshold)
     return prediction 
 
 def nms_filter_prediction(prediction: list[dict],iou_threshold: float = 0.5) -> list[dict]:
@@ -124,6 +124,16 @@ def convert_boxes_to_crs(arr: np.array, transform: list) -> dict:
     ]) #respect XYXY format for torchvision.ops
 
 def global_nms(cfg: DictConfig, predictions: dict) -> dict:
+    """
+    Merges predictions using NMS on predictions expressed in geographical coordinate system. Metadata comes from the data/.../metadata/tiles_manifest.jsonl file.
+
+    Args:
+        cfg (DictConfig): _description_
+        predictions (dict): _description_
+
+    Returns:
+        dict: _description_
+    """
     all_boxes = []
     all_scores = []
     all_labels = []
@@ -151,11 +161,18 @@ def global_nms(cfg: DictConfig, predictions: dict) -> dict:
     all_boxes = torch.cat(all_boxes).float()
     all_scores = torch.cat(all_scores).float()
     all_labels = torch.cat(all_labels)
-    idx_to_keep = nms(boxes=all_boxes,scores=all_scores,iou_threshold=cfg.evaluation.filtering.nms.iou_threshold)
+    idx_to_keep = nms(boxes=all_boxes,scores=all_scores,iou_threshold=cfg.prediction.filtering.nms.iou_threshold)
     
     return {"boxes":all_boxes[idx_to_keep],"labels":all_labels[idx_to_keep],"scores":all_scores[idx_to_keep],"metadata": [all_metadata[i] for i in idx_to_keep.tolist()],}
 
 def export_vector_shape_file(merged_dict: dict, output_path: Path) -> None:
+    """
+    Export predictions to a shapefile loadable by qgis etc.
+
+    Args:
+        merged_dict (dict): 
+        output_path (Path): 
+    """
     output_path = output_path / "predictions_global_nms.gpkg"
     
 
@@ -180,7 +197,7 @@ def export_vector_shape_file(merged_dict: dict, output_path: Path) -> None:
         ],
     },
     geometry=geometries,
-    crs="EPSG:25832",  # <-- use your actual CRS!
+    crs="EPSG:25832", #change this if you use something else
     )
     
     gdf.to_file(

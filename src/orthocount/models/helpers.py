@@ -18,6 +18,9 @@ def load_model(cfg: DictConfig):
     Raises:
         NotImplementedError: Error for model types not implemented yet.
     """
+
+    if cfg.training.model.
+
     if cfg.training.model.lower()=="fasterrcnn":
         model = fasterrcnn_mobilenet_v3_large_fpn(
                     weights=FasterRCNN_MobileNet_V3_Large_FPN_Weights.DEFAULT,
@@ -53,7 +56,5 @@ def load_model_from_checkpoint(cfg: DictConfig, model_path = None):
         raise NotImplementedError(
             f"Unknown model: {cfg.training.model}"
         )
-
-    
     return model 
     

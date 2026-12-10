@@ -9,6 +9,8 @@ training:
   accumulate_grad_batch_size: 1 #sequential batching (when memory is too low to actually create a proper batch)
 
 model: fasterrcnn
+checkpoint_path: pavilion-epoch=234-val_map_50=0.871.ckpt
+
 
 labels:
   use_classes: [1,2,3] ##possibilities: {1: 'white_pavillion', 2: 'rented_pavillion', 3: 'other_pavillion', 4: 'broken_white_pavillion', 5: 'rectangular_pavillion'}

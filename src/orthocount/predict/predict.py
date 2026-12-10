@@ -28,14 +28,20 @@ def collate_fn(batch):
 
 @hydra.main(version_base=None, config_path="../../../configs", config_name="config")   
 def predict(cfg: DictConfig):
+    """
+    Main entrypoint. 
+
+    Args:
+        cfg (DictConfig): _description_
+    """
     logger.info("Running inference based on coco_data set.")
     torch.manual_seed(0) #same as train - to get same split 
-    
-    output_path = Path("predictions")
+    output_path = Path(cfg.paths.prediction_path)
     output_path.mkdir(exist_ok=True)
+    logger.info(f"Saving predictions to {output_path}")
     logger.info(f"Saving to {output_path}")
-    filepath = cfg.paths.labels_filepath
-    label_data = load_labels(filepath, cfg.training.labels)
+    filepath = cfg.paths.labels_filepath #filepath to the cocodataset.
+    label_data = load_labels(filepath, cfg.training.labels) #is also 
     metadata_manifest = load_manifest(cfg)
     class_dict = label_data.categories
 
@@ -45,6 +51,53 @@ def predict(cfg: DictConfig):
         export_cvat_pre_annotation(cfg, predictions, output_path)
     merged_predictions = global_nms(cfg, predictions)
     export_vector_shape_file(merged_predictions, output_path)
+
+def run_prediction(cfg: DictConfig,model,label_data: COCOData, class_dict: dict, metadata_dict: dict, output_root: Path) -> dict:
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = model.model
+    model = model.to(device)
+    
+    model.eval()
+    tile_path = Path(cfg.paths.tile_dir)
+    result_dict = {}
+    if cfg.prediction.visualize_predictions:
+        im_out_path_root = output_root / "visualizations"
+        im_out_path_root.mkdir(exist_ok=True)
+    with torch.no_grad():
+        for entry_id, value in tqdm(label_data.images.items()):   #just like a dataloader
+
+            image_filepath = tile_path / value["file_name"] #remember to add full filepath
+            image = read_image(image_filepath, mode=ImageReadMode.RGB) #C x H x W     
+            image = image.float() / 255.0
+            
+            image = tv_tensors.Image(image).to(device)
+            prediction = model([image])
+            prediction = postprocess_prediction(cfg,prediction) #nms etc
+
+            prediction_json = [
+                {
+                    "boxes": p["boxes"].cpu().tolist(),
+                    "scores": p["scores"].cpu().tolist(),
+                    "labels": p["labels"].cpu().tolist(),
+                }
+                for p in prediction
+            ]
+            result_dict[value["file_name"]] = value
+            result_dict[value["file_name"]].update({"prediction":prediction_json,
+                                                    "metadata":metadata_dict[value["file_name"]]})
+            if cfg.prediction.visualize_predictions:
+                im_out_path = im_out_path_root / f"{value["file_name"]}" #maybe consider original filename instead? this makes programming cleaner, though
+                visualize_prediction(image=image, #first image in batch - i.e. when batch_size is 1 it is always the first image! type: list
+                                        prediction=prediction[0],
+                                        out_fname=im_out_path,
+                                        class_names = class_dict) #TODO: support batches. not relevant on my shoddy GPU which can only handle a single image anyways :)))
+    out_file = output_root / "predictions_tiled_nms.json"
+    with open(out_file, "w") as f:
+        json.dump(result_dict, f, indent=2)
+    logger.info(f"Saved result dict prior to global NMS to {out_file}")
+    logger.info("Finished tiled predictions!")
+    return result_dict
+
 
 
 def export_cvat_pre_annotation(cfg: DictConfig, result_dict: dict, output_root: Path) -> None: 
@@ -98,53 +151,6 @@ def export_cvat_pre_annotation(cfg: DictConfig, result_dict: dict, output_root: 
     logger.info(f"Saved CVAT pre-annotations to {out_file}")
     return 
 
-
-
-def run_prediction(cfg: DictConfig,model,label_data: COCOData, class_dict: dict, metadata_dict: dict, output_root: Path) -> dict:
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = model.model
-    model = model.to(device)
-    
-    model.eval()
-    tile_path = Path(cfg.paths.tile_dir)
-    result_dict = {}
-    if cfg.prediction.visualize_predictions:
-        im_out_path_root = output_root / "visualizations"
-        im_out_path_root.mkdir(exist_ok=True)
-    with torch.no_grad():
-        for entry_id, value in tqdm(label_data.images.items()):   #just like a dataloader
-
-            image_filepath = tile_path / value["file_name"] #remember to add full filepath
-            image = read_image(image_filepath, mode=ImageReadMode.RGB) #C x H x W     
-            image = image.float() / 255.0
-            
-            image = tv_tensors.Image(image).to(device)
-            prediction = model([image])
-            prediction = postprocess_prediction(cfg,prediction) #nms etc
-
-            prediction_json = [
-                {
-                    "boxes": p["boxes"].cpu().tolist(),
-                    "scores": p["scores"].cpu().tolist(),
-                    "labels": p["labels"].cpu().tolist(),
-                }
-                for p in prediction
-            ]
-            result_dict[value["file_name"]] = value
-            result_dict[value["file_name"]].update({"prediction":prediction_json,
-                                                    "metadata":metadata_dict[value["file_name"]]})
-            if cfg.prediction.visualize_predictions:
-                im_out_path = im_out_path_root / f"{value["file_name"]}" #maybe consider original filename instead? this makes programming cleaner, though
-                visualize_prediction(image=image, #first image in batch - i.e. when batch_size is 1 it is always the first image! type: list
-                                        prediction=prediction[0],
-                                        out_fname=im_out_path,
-                                        class_names = class_dict) #TODO: support batches. not relevant on my shoddy GPU which can only handle a single image anyways :)))
-    out_file = output_root / "predictions_tiled_nms.json"
-    with open(out_file, "w") as f:
-        json.dump(result_dict, f, indent=2)
-    logger.info(f"Saved result dict prior to global NMS to {out_file}")
-    logger.info("Finished tiled predictions!")
-    return result_dict
 
 
 

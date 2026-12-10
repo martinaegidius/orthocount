@@ -33,3 +33,44 @@ active learning pipeline
 
 
 hvor mange skal de bruge? 
+
+
+#### 2026 
+Fixing the transformation - the 2026 data is missing the geotransform. But I think we should be fine by just: 
+1. identifying a keypoint in both orthofotos
+2. Checking the offset 
+3. Applying the transform manually. 
+
+
+upper left corner of black box on house, thumb touching the corner
+2026: coordinate, EPSG:25832 with identity geotransform: 
+16653.086, -27086.950
+(local raster coords, but each pixel is interpreted as one meter, whereas it in reality is just 10cm)
+
+-> calculate the actual physical offset: 
+dx, dy = 16653.086*0.1, 27086.950*0.1 = 1665.3086m, 2708.6950m 
+
+2025, EPSG:25832 with proper geotransform, i.e. is eastern, northern :
+693007.239, 6167325.717
+
+now we can compute the actual upper left UTM coordinate:
+X = 693007.239m-1665.3086m = 691341.9304m, Y = 6167325.717m-2708.6950m = 6170034.4120m
+
+In UTM easting, northern. 
+Created a vrt to check, and it fits well. 
+
+
+Updating labels 2026: 
+Community camping types: 
+Clean Out Loud, Settle’n Share, Common Ground, Leave No Trace, Dream City, Roskilde Road Trip and Handicamp.
+
+Special: Renting, Get a silent place, get a silent spot, Get A Place, Get A Late Spot, caravan
+
+Regular: all others, including Bring your own tent and find an open spot
+Volunteer: Volunteer
+
+
+
+# Data drift - "Saksepavillioner" i 2026
+Luckily we have already a placeholder "negative" class for rectangular pavillions which was weakly imposed in 2025 for getting better "rented", "white" and "other" pavillion performance. Weights should be weak, so we will simply retrain for 2026 using actual labels for rectangular pavillions. 
+

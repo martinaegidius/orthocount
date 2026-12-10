@@ -31,8 +31,6 @@ python3 -m src.orthocount.data.preprocess
 The output will be created in *data* as according to gdal_preprocessing config of choice. 
 
 
-#### Tiling into an image dataset 
-Fill out as you go for 2026
 
 ## TODO 
 
@@ -104,3 +102,65 @@ We assume white pavillions to be the common harald nyborg 3x3 pavillion:
 https://www.harald-nyborg.dk/pavillon-3-x-3-meter-hvid?qwerty=Cj0KCQjwkOvTBhDgARIsAKUNyRuHnUk1V0mioF32qBSkxz2GonGyDYgHOWZOe4IGIFyicT4kmbwPzNMaAgEbEALw_wcB&gad_source=1&gad_campaignid=22306451493&gclid=Cj0KCQjwkOvTBhDgARIsAKUNyRuHnUk1V0mioF32qBSkxz2GonGyDYgHOWZOe4IGIFyicT4kmbwPzNMaAgEbEALw_wcB
 
 with side dimensions 3m x 3m
+
+# Usage 
+Start by annotating your dataset using QGIS or similar. 
+Install orthocount locally in a virtual environment using 
+```
+pip -m install -r requirements.txt
+pip -m install .
+```
+ 
+
+#### Preprocessing (gdal transformations and tiling)
+The dataset is cropped (to the ROI) and downsampled using gdal (preprocessing configs). Followingly, it is tiled using the tiling configuration. To run the preprocessing pipeline, change the configs and then run:
+`python3 -m src.orthocount.data.preprocess`
+
+
+#### Annotation file 
+Create a annotations folder in your dataset year, i.e. data/<insert_year>/annotations. 
+This should be populated with a CVAT dataset instance. 
+To do so, create a CVAT dataset for your tiled data. 
+It can be created without labels if you only want to do inference. 
+After creating/annotating the dataset, export it from CVAT in COCO 1.0 format. 
+Save as *data/<insert_year>/annotations/instances_default.json*.
+
+###### Using pre-annotated data
+When initially creating the task dataset, set the sorting order as Random, and in addition provide a segment size in the advanced configuration. This allows you to not have to refine all annotations, but only a random subset. Doing it in this way will allow CVAT to handle your refinement progress. 
+
+Create your task dataset, and navigate to the tasks pane. Press open on your given dataset. Press "Actions" in the upper right corner, and choose "Upload annotations". This allows you to use the model checkpoints from last year for creating a coarse annotated dataset which can be refined quicker than labelling from the bottom. In addition, this can be used for labelling in an active learning framework - i.e. ensuring that you only spend time on hard samples for the model. An active learning sample selector is not implemented in the current version.  
+
+#### Inference
+Run the inference pipeline using 
+`python3 -m src.orthocount.predict.predict`
+
+The prediction pipeline works as follows: 
+1. Normalize image
+2. Predict using pre-trained network
+4. Postprocess prediction (confidence filtering, area filtering, and within tile NMS using an iou threshold)
+5. (Optional): Visualize predictions (if __visualize_predictions__ is true in *prediction.yaml*)
+6. Transform and merge predictions in the geographical coordinate system
+7. NMS in the geographical coordinate system (i.e. spanning across tile boundaries)
+8. (Optional): Export predictions in CVAT COCO format for model-assisted annotation (if __cvat_preannotation__ is true in *prediction.yaml*) 
+
+#### Training a model
+Run the training pipeline using 
+`python3 -m src.orthocount.training.train`
+
+And configure the __training/baseoptimizer.yaml__ config.
+
+Relevant configuration files: 
+- prediction/prediction.yaml (inference settings and filtering)
+- evaluation/evaluate.yaml (whether to evaluate on training samples and whether to visualize predictions in tandem with ground truth annotations. Very easy to expand to a validation set if you desire)
+
+# Log for self: 
+- [x] 07/12/2026: Clean up minor bugs. Create CVAT dset for 2026. Run inference for 2026 -> exported COCO annotations. Changed train.py to support training from checkpoint (still need to check it works after annotation)
+- [x] 08/12/2026: Re-annotate 2026 using pseudolabels. Build support for from_checkpoint retraining, ensuring you do not overwrite the current 2025 model. 
+- [x] 09/12/2026: Finish annotation. 
+- [ ] 10/12/2026: Refactor analysis pipeline to match what the team wants - camping types have been added. 
+
+# TODOs: 
+- [ ] automatically construct the instances_default.json during preprocessing to allow for faster inference for non-training datasets. It is a waste of time to have to configure cvat just for generating a json for these cases. Of course, allow overriding using CVAT for training cases.  
+- [ ] Make an augmentation config. Currently hard-coded. Is ugly and unclear for reader. 
+- [ ] Seperate optimizer and model config. Should be seperate for cleaniness.
+- [ ] Active learning sample selector?

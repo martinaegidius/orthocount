@@ -22,6 +22,17 @@ class COCOData:
         return len(self.category_mapping)
 
 def load_labels(filepath: Path, data_cfg: DictConfig) -> COCOData:
+    """
+    Loads a COCOData instance. 
+    Note: does not *need* annotations to work. Also valid for inference.  
+
+    Args:
+        filepath (Path): Path to the annotation file. 
+        data_cfg (DictConfig): the data configuration. 
+
+    Returns:
+        COCOData: An instance, see above dataclass.
+    """
     logger.info(f"Loading labels from {filepath}...")
     with open(filepath) as f:
         coco = json.load(f)
@@ -42,7 +53,7 @@ def load_labels(filepath: Path, data_cfg: DictConfig) -> COCOData:
         }
 
     
-    for ann in coco["annotations"]:
+    for ann in coco["annotations"]: #add annotation information for training/validation samples - if we have them. 
         if ann["category_id"] in data_cfg.use_classes: #keep as is - conversion using remapping will be done in torch dataclass
             annotations[ann["image_id"]].append(ann)
         

@@ -1,7 +1,7 @@
 defaults:
 #  - datasets: 2025_downsampled_20cm
   - tiling: default
-  - gdal_preprocessing: coarse #canonical #canonical #coarse_test
+  - gdal_preprocessing: canonical #coarse #coarse_test
   - storage: local #local #hdd - use hdd for preprocessing step if you dont have space enough
   - labels: coco
   - training: baseoptimizer
@@ -16,4 +16,4 @@ paths:
   shape_filepath: "${storage.base_dir}/${gdal_preprocessing.year}/vector/camping_zones.shp" #used for tiling, annotated using QGIS
   labels_filepath: "${storage.base_dir}/${gdal_preprocessing.year}/${gdal_preprocessing.output_dataset_name}/annotations/${labels.filename}"
   tile_dir: "${storage.base_dir}/${gdal_preprocessing.year}/${gdal_preprocessing.output_dataset_name}/tiles"
-  
+  prediction_path: ${storage.base_dir}/${gdal_preprocessing.year}/${gdal_preprocessing.output_dataset_name}/predictions

@@ -178,7 +178,6 @@ def gdal_convert(input_path: str, output_path: str, target_res: float, cfg):
     logger.info(f"Warping {input_path} to {output_path} at {target_res}m resolution...")
 
     start = time.time()
-    breakpoint()
     warp = gdal.Warp(output_path, input_path, options=warp_options)
     warp.FlushCache()
     waitbar.close()
@@ -188,7 +187,7 @@ def gdal_convert(input_path: str, output_path: str, target_res: float, cfg):
     #https://gdal.org/en/stable/programs/gdalwarp.html
 
 if __name__ == "__main__":
-    gdal_preprocess()
-    preprocess()
+    gdal_preprocess() #gdal preprocessing
+    preprocess() #tiling etc
 
 

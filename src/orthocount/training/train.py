@@ -24,13 +24,6 @@ import orthocount.evaluation.evaluation_metrics
 def collate_fn(batch):
     return tuple(zip(*batch))
 
-checkpoint_callback = ModelCheckpoint(
-    dirpath="checkpoints/",
-    filename="pavilion-{epoch:02d}-{val_map_50:.3f}",
-    monitor="val_map_50",
-    mode="max",
-    save_top_k=1,
-)
 
 @hydra.main(version_base=None, config_path="../../../configs", config_name="config")   
 def train(cfg: DictConfig):
@@ -54,7 +47,8 @@ def train(cfg: DictConfig):
     val_dataset = COCOImageDataset(image_dir=Path(cfg.paths.tile_dir), label_data = label_data, transform=None) #keeping unaugmented as validation
     N_samples = len(train_dataset)
     indices = torch.randperm(N_samples).tolist()
-            
+
+    #create splits
     if not cfg.training.training.overfit:
         frac_train = cfg.training.training.frac_train
         N_train = int(frac_train * len(indices))
@@ -76,7 +70,23 @@ def train(cfg: DictConfig):
     
     #print(target.keys()) # list of entries. dict_keys(['boxes', 'class_ids', 'labels', 'image_id']). Len = num objects. 
     logger.info(f"Dataloader has: {len(train_loader)} samples")
-    model = load_model(cfg)
+
+    checkpoint_string_add = ""
+    if cfg.training.checkpoint_path is not None:
+        model = load_model_from_checkpoint(cfg, cfg.training.checkpoint_path)
+        ckpt_stem = Path(cfg.training.checkpoint_path).stem
+        checkpoint_string_add = f"-retrained_from_{ckpt_stem}"
+    else:
+        model = load_model(cfg)
+
+    checkpoint_callback = ModelCheckpoint(
+        dirpath="checkpoints/",
+        filename="pavilion-{epoch:02d}-{val_map_50:.3f}" + checkpoint_string_add,
+        monitor="val_map_50",
+        mode="max",
+        save_top_k=1,
+    )
+
     
     #loss_dict = model(image, target)
     #loss = sum(loss_dict.values())

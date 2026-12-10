@@ -32,6 +32,9 @@ def run_analysis(cfg: DictConfig, merge_on: str) -> None:
 
         merged_zones = gdf.dissolve(by=merge_on) #some camping zones are disjoint in annotation 
         merged_zones = merged_zones.reset_index()
+        ## for area calculations: estimate UTM for planar approximation 
+        area_crs = merged_zones.estimate_utm_crs()
+        merged_zones["area_m2"] = (merged_zones.to_crs(area_crs).geometry.area) #augment for downstream pavillion density
         predictions = load_prediction_dict(cfg)
         if predictions.crs != merged_zones.crs:
             logger.info(f"Detected different CRS between predictions/shapefile:{predictions.crs}!={merged_zones.crs}. Auto-converting..")
@@ -51,8 +54,21 @@ def run_analysis(cfg: DictConfig, merge_on: str) -> None:
             n_white_pavillion = len(all_labels[all_labels["label"]==1])
             n_rented_pavillion = len(all_labels[all_labels["label"]==2])
             n_other_pavillion = len(all_labels[all_labels["label"]==3])
-            zone_count_dict[zone].update({"white_pavillion":n_white_pavillion,"rented_pavillion":n_rented_pavillion,"other_pavillion":n_other_pavillion})
-        
+            #also add the density
+            area_m2 = merged_zones.loc[merged_zones[merge_on] == zone, "area_m2"].iloc[0] #extract area for zone 
+            zone_count_dict[zone].update({
+                "area_m2": float(area_m2),
+                "white_pavillion": n_white_pavillion,
+                "rented_pavillion": n_rented_pavillion,
+                "other_pavillion": n_other_pavillion,
+                "white_density_density_per_ha": n_white_pavillion / area_m2 * 10000,
+                "rented_pavillion_density_per_ha": n_rented_pavillion / area_m2 * 10000,
+                "other_pavillion_density_per_ha": n_other_ / area_m2 * 10000
+                }
+            )
+            
+            breakpoint()
+
     count_path = Path("predictions") / "analysis"
     count_path.mkdir(exist_ok=True)
 
@@ -63,7 +79,7 @@ def run_analysis(cfg: DictConfig, merge_on: str) -> None:
     logger.info(f"Saved output to {output_json}")
 
     output_shapefile = count_path / f"{merge_on}_count_geography.gpkg"
-    predictions_with_zone. #TODO
+    #predictions_with_zone. #TODO
     return zone_count_dict
 
 def export_barchart(zc: dict, merged_by: str) -> None: 
@@ -113,12 +129,9 @@ def export_barchart(zc: dict, merged_by: str) -> None:
     )
 
     ax[1].set_ylabel("Proportion")
-    
     ax[0].set_xticks(ax[0].get_xticks(), ax[0].get_xticklabels(), rotation=45, ha='right')
     ax[1].set_xticks(ax[1].get_xticks(), ax[1].get_xticklabels(), rotation=45, ha='right')
         
-
-
     plt.tight_layout()
     plt.savefig(f"{merged_by}_results.pdf",dpi=300)
     #todo: zone keys need to be mapped to actual zone names...
